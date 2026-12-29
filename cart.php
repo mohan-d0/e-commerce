@@ -16,7 +16,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit('Invalid cart item.');
     }
 
-    if ($action === 'update') {
+    if ($action === 'increase') {
+        $cart[$productId] = min($cart[$productId] + 1, 99);
+    } elseif ($action === 'decrease') {
+        $quantity = max(0, $cart[$productId] - 1);
+        if ($quantity === 0) {
+            unset($cart[$productId]);
+        } else {
+            $cart[$productId] = $quantity;
+        }
+    } elseif ($action === 'update') {
         $quantity = post_int('quantity');
         if ($quantity === false || $quantity < 0 || $quantity > 99) {
             http_response_code(400);
@@ -46,7 +55,7 @@ if ($cart) {
     $ids = array_keys($cart);
     $placeholders = implode(',', array_fill(0, count($ids), '?'));
     $statement = $mysqli->prepare(
-        "SELECT id, title, price FROM products WHERE id IN ($placeholders)"
+        "SELECT id, title, price, category, image FROM products WHERE id IN ($placeholders)"
     );
     bind_statement_params($statement, str_repeat('i', count($ids)), $ids);
     $statement->execute();
@@ -81,59 +90,96 @@ unset($_SESSION['flash_message']);
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Shopping Cart</title>
-  <style>
-    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #0f172a; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; }
-    th, td { border-bottom: 1px solid #e2e8f0; padding: 0.75rem; text-align: left; }
-    input, button { padding: 0.65rem 1rem; border-radius: 6px; }
-    button { background: #2563eb; color: #fff; border: none; font-weight: 600; cursor: pointer; }
-    .danger { background: #dc2626; }
-    .flash { color: #166534; }
-    .cart-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-  </style>
+  <meta name="theme-color" content="#14213d" />
+  <link rel="stylesheet" href="assets/store.css" />
+  <title>Your Cart | ShopCatalog</title>
 </head>
 <body>
-  <p><a href="index.php">← Back to Store</a></p>
-  <h1>Shopping Cart</h1>
-  <?php if (is_string($flashMessage) && $flashMessage !== ''): ?>
-    <p class="flash" role="status"><?= e($flashMessage) ?></p>
-  <?php endif; ?>
-
-  <?php if (!$items): ?>
-    <p>Your cart is empty.</p>
-  <?php else: ?>
-    <table>
-      <thead><tr><th>Product</th><th>Quantity</th><th>Subtotal</th><th>Actions</th></tr></thead>
-      <tbody>
-        <?php foreach ($items as $item): ?>
-          <tr>
-            <td><?= e($item['title']) ?></td>
-            <td><?= (int) $item['quantity'] ?></td>
-            <td>₹<?= e(format_cents($item['subtotal_cents'])) ?></td>
-            <td>
-              <form class="cart-actions" method="POST" action="cart.php">
-                <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>" />
-                <input type="hidden" name="product_id" value="<?= (int) $item['id'] ?>" />
-                <label>
-                  Quantity
-                  <input type="number" name="quantity" min="0" max="99" value="<?= (int) $item['quantity'] ?>" />
-                </label>
-                <button type="submit" name="action" value="update">Update</button>
-                <button class="danger" type="submit" name="action" value="remove">Remove</button>
-              </form>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-    <p><strong>Total: ₹<?= e(format_cents($totalCents)) ?></strong></p>
-    <form method="POST" action="checkout.php">
-      <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>" />
-      <label for="customer-name">Name</label>
-      <input id="customer-name" type="text" name="customer_name" maxlength="120" autocomplete="name" required />
-      <button type="submit">Place Offline Order</button>
-    </form>
-  <?php endif; ?>
+  <header class="store-nav">
+    <a class="brand" href="index.php"><span class="brand-mark" aria-hidden="true">S</span><span>shopcatalog</span></a>
+    <nav aria-label="Main navigation">
+      <a href="index.php#products">Products</a>
+      <a href="cart.php" aria-current="page">View Cart <span class="nav-badge"><?= (int) array_sum($cart) ?></span></a>
+      <a href="admin/add_product.php">Admin</a>
+    </nav>
+  </header>
+  <main class="store-wrap">
+    <div class="page-heading">
+      <div><h1>Your shopping cart</h1><p>Review your items and get ready for checkout.</p></div>
+      <a class="text-link" href="index.php#products">← Continue Shopping</a>
+    </div>
+    <?php if (is_string($flashMessage) && $flashMessage !== ''): ?>
+      <p class="flash-message" role="status"><?= e($flashMessage) ?></p>
+    <?php endif; ?>
+    <?php if (!$items): ?>
+      <section class="empty-cart">
+        <div class="empty-cart-icon" aria-hidden="true">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none"><path d="M3 4h2l2.2 11.1a2 2 0 0 0 2 1.6h8.4a2 2 0 0 0 1.9-1.4L21 8H6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="20" r="1.2" fill="currentColor"/><circle cx="18" cy="20" r="1.2" fill="currentColor"/></svg>
+        </div>
+        <h2>Your cart is waiting for something good</h2>
+        <p>Explore the collection and add your everyday favorites.</p>
+        <a class="primary-button" href="index.php#products">Continue Shopping</a>
+      </section>
+    <?php else: ?>
+      <div class="cart-layout">
+        <section class="cart-items" aria-label="Items in your cart">
+          <?php foreach ($items as $item): ?>
+            <?php
+            $imagePath = (string) ($item['image'] ?? '');
+            if (
+                !preg_match('#^assets/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.(?:png|jpe?g|webp|gif)$#iD', $imagePath)
+                || !is_file(__DIR__ . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $imagePath))
+            ) {
+                $imagePath = match ($item['category']) {
+                    'Footwear' => 'assets/sneakers.svg',
+                    'Apparel' => 'assets/hoodie.svg',
+                    default => 'assets/headphones.svg',
+                };
+            }
+            ?>
+            <article class="cart-item">
+              <img src="<?= e($imagePath) ?>" alt="" />
+              <div>
+                <h2><?= e($item['title']) ?></h2>
+                <p class="unit-price">₹<?= e(format_cents($item['unit_cents'])) ?> each</p>
+                <div class="cart-item-controls">
+                  <form class="quantity-control" method="POST" action="cart.php" aria-label="Update quantity for <?= e($item['title']) ?>">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>" />
+                    <input type="hidden" name="product_id" value="<?= (int) $item['id'] ?>" />
+                    <button type="submit" name="action" value="decrease" aria-label="Decrease quantity">−</button>
+                    <span class="quantity-value"><?= (int) $item['quantity'] ?></span>
+                    <button type="submit" name="action" value="increase" aria-label="Increase quantity">+</button>
+                  </form>
+                  <form method="POST" action="cart.php">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>" />
+                    <input type="hidden" name="product_id" value="<?= (int) $item['id'] ?>" />
+                    <button class="remove-button" type="submit" name="action" value="remove">
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      Remove Item
+                    </button>
+                  </form>
+                </div>
+              </div>
+              <strong class="line-total">₹<?= e(format_cents($item['subtotal_cents'])) ?></strong>
+            </article>
+          <?php endforeach; ?>
+        </section>
+        <aside class="order-summary">
+          <h2>Order summary</h2>
+          <div class="summary-row"><span>Subtotal (<?= (int) array_sum($cart) ?> items)</span><span>₹<?= e(format_cents($totalCents)) ?></span></div>
+          <div class="summary-row summary-total"><span>Total</span><span>₹<?= e(format_cents($totalCents)) ?></span></div>
+          <form class="checkout-form" method="POST" action="checkout.php">
+            <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>" />
+            <div class="field">
+              <label for="customer-name">Name for this order</label>
+              <input id="customer-name" type="text" name="customer_name" maxlength="120" autocomplete="name" required />
+            </div>
+            <button class="primary-button wide-button" type="submit">Place Offline Order <span aria-hidden="true">→</span></button>
+          </form>
+          <p style="margin:14px 0 0;color:var(--muted);font-size:.77rem;line-height:1.5">This demo records an offline order and does not process payments.</p>
+        </aside>
+      </div>
+    <?php endif; ?>
+  </main>
 </body>
 </html>

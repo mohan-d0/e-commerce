@@ -1,19 +1,42 @@
 # E-Commerce Store (PHP & MySQL)
 
-## Run with XAMPP
-1. Copy this folder into `C:\xampp\htdocs\ecommerce-store\`.
-2. Start **Apache** and **MySQL** in the XAMPP Control Panel.
-3. Open [phpMyAdmin](http://localhost/phpmyadmin), choose **Import**, select `database.sql`, and import it. The script creates `ecommerce_store` and sample products.
-4. Visit [http://localhost/ecommerce-store/index.php](http://localhost/ecommerce-store/index.php).
+## Run locally with PHP's development server
 
-The default connection in `config/db.php` uses `127.0.0.1`, database `ecommerce_store`, user `root`, and an empty password, matching a default XAMPP setup. Override these with `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` when needed.
+1. Make sure your existing MySQL server is running on port `3306`.
+2. Import `database.sql` into MySQL if you have not already. It creates `ecommerce_store`, its tables, and sample products.
+3. Open the existing local `.env` file and enter your existing MySQL username/password there. If `.env` is missing, create it from the example:
+
+   ```powershell
+   if (!(Test-Path .env)) { Copy-Item .env.example .env }
+   ```
+
+   Edit `.env` to match your local server, for example:
+
+   ```dotenv
+   DB_HOST=127.0.0.1
+   DB_NAME=ecommerce_store
+   DB_USER=root
+   DB_PASS=your-local-mysql-password
+   ```
+
+   Do not commit or share the real `.env` file.
+4. In the VS Code terminal, run:
+
+   ```powershell
+   Set-Location 'D:\Intern\personal\03-ecommerce-php-mysql'
+   & 'C:\xampp\php\php.exe' -S localhost:8000
+   ```
+
+5. Open [http://localhost:8000/index.php](http://localhost:8000/index.php). Stop the development server with `Ctrl+C`.
+
+`config/db.php` loads `.env` itself because PHP does not automatically load it. Existing process environment variables take precedence over values in `.env`. PHP's `mysqli` extension is required.
 
 ## Administrator access
 
 No default administrator password is created. Generate a password hash with PHP:
 
 ```bash
-php -r "echo password_hash('CHOOSE_A_PASSWORD', PASSWORD_DEFAULT), PHP_EOL;"
+C:\xampp\php\php.exe -r "echo password_hash('CHOOSE_A_PASSWORD', PASSWORD_DEFAULT), PHP_EOL;"
 ```
 
 Insert the generated hash in phpMyAdmin:
@@ -29,4 +52,16 @@ Product image files are optional; if you add images, place them under an `assets
 
 This is a local development/demo store. Checkout records an offline order; it does not process payments.
 
-PHP and XAMPP are not installed locally, so `php -l` and live MySQL testing were not run.
+PHP 8.6.1 and the `mysqli` extension are required. To check PHP syntax in PowerShell, run:
+
+```powershell
+Get-ChildItem -Recurse -Filter *.php | ForEach-Object { & 'C:\xampp\php\php.exe' -l $_.FullName }
+```
+
+Live database access depends on the existing MySQL service, database import, and local account credentials.
+
+## Store and admin pages
+
+The storefront, shopping cart, and admin area share a responsive navy, white, and blue design. Sign in at `admin/add_product.php` with an administrator account created above. The dashboard reads product, order, and user counts from MySQL; paid sales only include orders whose status is `Paid`. The Products section supports adding, editing, and deleting products. Orders and Users are read-only views of existing database records.
+
+Product deletion is an administrator-only, CSRF-protected POST action. Order-item snapshots remain available because the schema sets a deleted product reference to `NULL` rather than deleting the order snapshot.
