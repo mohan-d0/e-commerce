@@ -28,3 +28,5 @@ Then sign in at `admin/add_product.php`. Do not use a plain-text password in the
 Product image files are optional; if you add images, place them under an `assets/` directory and store their relative paths in `products.image`.
 
 This is a local development/demo store. Checkout records an offline order; it does not process payments.
+
+PHP and XAMPP are not installed locally, so `php -l` and live MySQL testing were not run.
